@@ -1,0 +1,21 @@
+{
+  "type": "module",
+  "name": "entrena",
+  "private": true,
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@mediapipe/tasks-vision": "^0.10.18",
+    "three": "^0.170.0"
+  },
+  "version": "1.0.0",
+  "description": "Entrenador de fuerza personal: PWA offline con progresión por RIR, 3D anatómico y corrección de técnica con cámara.",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.mjs",
+    "start": "npx serve dist"
+  }
+}
