@@ -36,7 +36,7 @@ export function exerciseNote(block, state, now = Date.now()) {
   const pain = recentPain(state.painLog, block.exerciseId, now);
   if (pain && pain.level >= 3) {
     const days = Math.max(1, Math.round((now - pain.date) / DAY_MS));
-    lines.push(`Hace ${days} ${days === 1 ? 'día' : 'días'} marcaste molestia ${pain.level}/10 aquí. Empieza con tempo controlado y escucha la articulación.`);
+    lines.push(`Hace ${days} ${days === 1 ? 'día' : 'días'} marcaste molestia ${pain.level}/10${pain.zoneName ? ` en ${pain.zoneName}` : ''} aquí. Empieza con tempo controlado y escucha la articulación.`);
   }
 
   switch (reason) {
@@ -93,6 +93,13 @@ export function readinessMessage(readiness, adjustments) {
     return { tone: 'info', title: 'Readiness normal-bajo', body: 'Mantengo las cargas y quito una serie por ejercicio. Mismo estímulo de calidad, menos fatiga acumulada.' };
   }
   return { tone: 'ok', title: 'Buen día para entrenar', body: 'Todo en orden: sesión completa según el plan. Calidad antes que ego.' };
+}
+
+export function careMessage(session, exName, zoneLabel) {
+  if (!session.painSwaps?.length) return null;
+  const zones = [...new Set(session.painSwaps.map((s) => zoneLabel(s.zone)))].join(' y ');
+  const lines = session.painSwaps.map((s) => (s.to ? `${exName(s.from)} → ${exName(s.to)}` : `${exName(s.from)}: fuera hoy, no hay alternativa que no cargue esa zona`));
+  return { tone: 'info', title: `Hoy cuido tu ${zones}`, body: `${lines.join('. ')}. Si la molestia sube durante la sesión, márcala en el ejercicio.` };
 }
 
 export function brakeMessage(brake) {

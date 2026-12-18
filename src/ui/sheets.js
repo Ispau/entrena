@@ -9,6 +9,7 @@ import { mountExerciseAnimation } from './anim.js';
 import { mountExercise3D, webglAvailable } from './anim3d.js';
 import { openFormCheck, formKindForExercise } from './camera.js';
 import { ICON } from './dom.js';
+import { contraZones, zoneNameLower } from '../core/zones.js';
 import { muscleMapSvg, muscleNames } from './musclemap.js';
 
 const eqText = (ex) => ex.eq.map((g) => g.map((t) => EQUIPMENT_TAGS[t]).join(' + ')).join(' o ');
@@ -39,7 +40,7 @@ export function guideSheet(app, exId) {
         <div><span class="sw" style="background:var(--coral-dim)"></span><b>Secundarios</b><br>${esc(muscleNames(media?.s ?? []).join(', ') || '—')}</div>
       </div>
     </div>
-    <p class="small muted" style="margin-top:12px"><b>Material:</b> ${esc(eqText(ex))}${ex.contra.length ? ` · Precaución si tienes molestias en: ${esc(ex.contra.join(', '))}` : ''}</p>
+    <p class="small muted" style="margin-top:12px"><b>Material:</b> ${esc(eqText(ex))}${contraZones(ex.id).length ? ` · Cuidado si tienes molestias en: ${esc(contraZones(ex.id).map(zoneNameLower).join(', '))}` : ''}</p>
     ${variants.length ? `<h3 style="margin-top:14px">Variantes equivalentes</h3>
       <div>${variants.map((v) => `<button class="list-item" ${act('guide', { id: v.id })}><div class="grow"><strong>${esc(v.name)}</strong><span>${atHome(v) ? 'Se puede hacer en casa · ' : ''}${isAvailable(v, tags, []) ? 'Disponible con tu material' : 'Requiere ' + esc(eqText(v))}</span></div><span class="chev">›</span></button>`).join('')}</div>` : ''}
     <h3 style="margin-top:14px">Tu historial</h3>

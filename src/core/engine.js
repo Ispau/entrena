@@ -3,6 +3,7 @@
 // Módulo puro: sin DOM ni almacenamiento. Todo es testeable en Node.
 
 import { EX_BY_ID, EXERCISES } from './exercises.js';
+import { loadZones, contraZones, sensitiveZones } from './zones.js';
 
 export const DAY_MS = 86_400_000;
 
@@ -197,7 +198,7 @@ export function warmupPlan(ex, kg, role) {
 // ── Disponibilidad y sustituciones ──────────────────────────────────
 export function isAvailable(ex, tags, injuries = []) {
   const eqOk = ex.eq.some((group) => group.every((t) => tags.has(t)));
-  const safe = !ex.contra.some((z) => injuries.includes(z));
+  const safe = !contraZones(ex.id).some((z) => injuries.includes(z));
   return eqOk && safe;
 }
 
@@ -207,7 +208,7 @@ export function alternativesFor(exId, tags, injuries = [], { avoidZones = [], ex
   const ex = EX_BY_ID[exId];
   if (!ex) return [];
   const ok = (c) => c.id !== exId && !exclude.includes(c.id) && isAvailable(c, tags, injuries) &&
-    !c.stress.some((z) => avoidZones.includes(z));
+    !sensitiveZones(c.id).some((z) => avoidZones.includes(z));
   const direct = ex.alts.map((id) => EX_BY_ID[id]).filter(Boolean).filter(ok);
   const same = EXERCISES.filter((c) => c.pattern === ex.pattern && ok(c) && !direct.includes(c))
     .sort((a, b) => Math.abs(a.tier - ex.tier) - Math.abs(b.tier - ex.tier));
@@ -223,7 +224,8 @@ export function painZone(level) {
 
 // Zona articular a la que probablemente corresponde la molestia.
 export function likelyZones(ex) {
-  if (ex.stress.length) return ex.stress;
+  const z = loadZones(ex.id);
+  if (z.length) return [...new Set([...ex.stress, ...z])];
   const byPattern = { empuje_h: ['hombro'], empuje_v: ['hombro'], traccion_h: ['hombro'], traccion_v: ['hombro'],
     rodilla: ['rodilla'], cadera: ['lumbar'], core: ['lumbar'], acarreo: ['muneca'] };
   return byPattern[ex.pattern] ?? [];

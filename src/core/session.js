@@ -4,11 +4,38 @@ import { EX_BY_ID } from './exercises.js';
 import { uid, equipmentTags } from './schema.js';
 import {
   prescribe, readinessAdjustment, warmupPlan, protectiveBrake, roundLoad, hasLoad,
-  DELOAD, workingSets, tonnage, blockBestE1rm, bestE1rm,
+  DELOAD, workingSets, tonnage, blockBestE1rm, bestE1rm, alternativesFor,
 } from './engine.js';
+import { sensitiveZones, FALLBACK_PATTERN } from './zones.js';
+import { EXERCISES as ALL_EX } from './exercises.js';
+import { isAvailable } from './engine.js';
 
-export function buildSession(state, dayIndex, readiness, { deload = false, day: override = null } = {}) {
-  const day = override ?? state.plan.days[dayIndex];
+// Cambia por hoy los ejercicios que cargan una zona con molestia.
+export function careForZones(day, zones, tags, injuries) {
+  if (!zones?.length) return { day, swaps: [] };
+  const swaps = [];
+  const used = new Set(day.slots.map((s) => s.exerciseId));
+  const slots = [];
+  for (const s of day.slots) {
+    const hit = sensitiveZones(s.exerciseId).filter((z) => zones.includes(z));
+    if (!hit.length) { slots.push(s); continue; }
+    let alt = alternativesFor(s.exerciseId, tags, injuries, { avoidZones: zones, exclude: [...used] })[0];
+    if (!alt) {
+      const fb = FALLBACK_PATTERN[s.pattern];
+      const tierWanted = EX_BY_ID[s.exerciseId].tier;
+      alt = ALL_EX.filter((e) => e.pattern === fb && !used.has(e.id) && (!tags || isAvailable(e, tags, injuries)) && !sensitiveZones(e.id).some((z) => zones.includes(z)))
+        .sort((a, b) => Math.abs(a.tier - tierWanted) - Math.abs(b.tier - tierWanted))[0];
+    }
+    if (alt) { used.add(alt.id); slots.push({ ...s, exerciseId: alt.id, pattern: alt.pattern }); swaps.push({ from: s.exerciseId, to: alt.id, zone: hit[0] }); }
+    else swaps.push({ from: s.exerciseId, to: null, zone: hit[0] });
+  }
+  return { day: { ...day, slots }, swaps };
+}
+
+export function buildSession(state, dayIndex, readiness, { deload = false, day: override = null, painZones = [] } = {}) {
+  const tagsAll = state.profile ? equipmentTags(state.profile) : null;
+  const cared = careForZones(override ?? state.plan.days[dayIndex], painZones, tagsAll, state.profile?.injuries ?? []);
+  const day = cared.day;
   const adj = readiness ? readinessAdjustment(readiness.level) : readinessAdjustment('alta');
   const brake = protectiveBrake(state.sessions, readiness);
   const tags = state.profile ? equipmentTags(state.profile) : null;
@@ -50,7 +77,7 @@ export function buildSession(state, dayIndex, readiness, { deload = false, day: 
   return {
     id: uid('ses'), startedAt: Date.now(), endedAt: null, dayIndex, dayName: day.name,
     bodyweight: state.profile?.bodyweight ?? 0,
-    readiness, adjustments, brake, deload, blocks, cursor: 0, variant: override?.kind ?? 'plan',
+    readiness, adjustments, brake, deload, blocks, cursor: 0, variant: override?.kind ?? 'plan', painZones, painSwaps: cared.swaps,
   };
 }
 

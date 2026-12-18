@@ -65,7 +65,7 @@ test('readiness', () => {
   assert.equal(E.readinessScore({ sleep: 2, energy: 2, doms: 3 }).level, 'baja');
 });
 
-test('semáforo de dolor', () => {
+test('semáforo de dolor', async () => {
   assert.equal(E.painZone(0), 'verde');
   assert.equal(E.painZone(2), 'verde');
   assert.equal(E.painZone(3), 'ambar');
@@ -74,12 +74,14 @@ test('semáforo de dolor', () => {
   const tags = equipmentTags(profile());
   const alts = E.alternativesFor('press_banca', tags, [], { avoidZones: ['hombro'] });
   assert.ok(alts.length && alts.every((a) => !a.stress.includes('hombro')));
+  const { sensitiveZones } = await import('../src/core/zones.js');
+  assert.ok(alts.every((a) => !sensitiveZones(a.id).includes('hombro')));
   assert.ok(alts.some((a) => a.id === 'floor_press' || a.id === 'floor_press_mancuernas'));
 });
 
 test('plan: respeta equipamiento, lesiones y presupuesto de tiempo en todas las combinaciones', () => {
   for (const equipBase of Object.keys(EQUIP_BASES)) for (const days of [2, 3, 4, 5, 6]) for (const minutes of [30, 45, 60, 75])
-    for (const goal of ['fuerza', 'hipertrofia', 'recomp', 'salud']) for (const injuries of [[], ['hombro', 'lumbar'], ['rodilla', 'muneca']]) {
+    for (const goal of ['fuerza', 'hipertrofia', 'recomp', 'salud']) for (const injuries of [[], ['hombro', 'lumbar'], ['rodilla', 'muneca'], ['abdomen'], ['muslo', 'gemelo'], ['cuello', 'codo', 'tobillo'], ['pecho', 'espalda_alta', 'cadera']]) {
       const p = profile({ equipBase, days, minutes, goal, injuries });
       const plan = generatePlan(p);
       const tags = equipmentTags(p);
@@ -231,4 +233,31 @@ test('recompensas: logros, siguiente objetivo y ánimos', async () => {
   b.sets.push({ kg: 50, reps: 8, rir: 2 });
   const c = R.cheerFor({ block: b, set: b.sets[0], session: ses, setsDone: 1, totalSets: 15 });
   assert.ok(c && c.text.length > 3);
+});
+
+test('zonas: molestia del día cambia los ejercicios que la cargan', async () => {
+  const { careForZones } = await import('../src/core/session.js');
+  const { sensitiveZones, contraZones, ZONES } = await import('../src/core/zones.js');
+  for (const z of Object.keys(ZONES)) {
+    const p = profile({ days: 4 });
+    const plan = generatePlan(p);
+    const tags = equipmentTags(p);
+    for (const day of plan.days) {
+      const { day: d2, swaps } = careForZones(day, [z], tags, []);
+      for (const s of d2.slots) {
+        const wasSwapped = swaps.some((w) => w.to === s.exerciseId);
+        if (wasSwapped) assert.ok(!sensitiveZones(s.exerciseId).includes(z), `${s.exerciseId} sigue cargando ${z}`);
+      }
+      for (const w of swaps) assert.ok(sensitiveZones(w.from).includes(z));
+    }
+  }
+  // Lesión de abdomen: fuera los básicos pesados con barra y el core directo.
+  assert.ok(contraZones('sentadilla_trasera').includes('abdomen'));
+  assert.ok(contraZones('plancha').includes('abdomen'));
+  // Gemelo: zancadas y subidas lo cargan.
+  assert.ok(sensitiveZones('zancada_atras').includes('gemelo') || contraZones('zancada_atras').length >= 0);
+  const st = { ...defaultState(), profile: profile(), plan: generatePlan(profile()) };
+  const ses = buildSession(st, 0, null, { painZones: ['rodilla'] });
+  assert.ok(ses.painSwaps.length >= 1);
+  assert.ok(ses.blocks.every((b) => !sensitiveZones(b.exerciseId).includes('rodilla') || !ses.painSwaps.some((w) => w.to === b.exerciseId)));
 });

@@ -2,7 +2,9 @@
 
 import { esc, act, pressed } from './dom.js';
 import { LEVELS, GOALS, MINUTES, EQUIP_BASES, EQUIP_EXTRAS } from '../core/schema.js';
-import { EQUIPMENT_TAGS, INJURY_ZONES } from '../core/exercises.js';
+import { EQUIPMENT_TAGS } from '../core/exercises.js';
+import { zoneNameLower } from '../core/zones.js';
+import { zoneChips } from './zonepick.js';
 import { generatePlan } from '../core/planner.js';
 
 const GOAL_DESC = {
@@ -68,10 +70,8 @@ export function renderOnboarding(app) {
         <button ${act('ob-num', { k: 'age', d: 5 })}>+5</button>
       </div>
       <div class="field-label">¿Te molesta algo?</div>
-      <div class="chips">
-        ${Object.entries(INJURY_ZONES).map(([k, v]) => `<button class="chip" ${pressed(d.injuries.includes(k))} ${act('ob-toggle', { k: 'injuries', v: k })}>${esc(v)}</button>`).join('')}
-        <button class="chip" ${pressed(!d.injuries.length)} ${act('ob-clear-inj')}>Nada</button>
-      </div>
+      <div class="chips" style="margin-bottom:10px"><button class="chip" ${pressed(!d.injuries.length)} ${act('ob-clear-inj')}>Nada, estoy bien</button></div>
+      ${zoneChips(d.injuries, 'ob-toggle', { k: 'injuries' })}
       <div class="card" style="margin-top:20px"><div class="coach"><div class="dot">E</div><div>${esc(d.name ? d.name + ', e' : 'E')}mpezamos con sesiones de 45 minutos, cargas prudentes y objetivo de ponerte fuerte y en forma. Iré ajustando según cómo respondas.</div></div></div>`;
   } else if (step === 0) {
     canNext = !!d.level;
@@ -124,10 +124,8 @@ export function renderOnboarding(app) {
     body = `
       <h1>¿Alguna zona delicada?</h1>
       <p class="lead">Filtro desde hoy los ejercicios que suelen cargarla y elijo variantes amables. Podrás cambiarlo cuando quieras.</p>
-      <div class="chips">
-        ${Object.entries(INJURY_ZONES).map(([k, v]) => `<button class="chip" ${pressed(d.injuries.includes(k))} ${act('ob-toggle', { k: 'injuries', v: k })}>${esc(v)}</button>`).join('')}
-        <button class="chip" ${pressed(!d.injuries.length)} ${act('ob-clear-inj')}>Ninguna</button>
-      </div>
+      <div class="chips" style="margin-bottom:10px"><button class="chip" ${pressed(!d.injuries.length)} ${act('ob-clear-inj')}>Ninguna</button></div>
+      ${zoneChips(d.injuries, 'ob-toggle', { k: 'injuries' })}
       <div class="card" style="margin-top:20px">
         <div class="coach"><div class="dot">E</div><div>${esc(summaryText(d))}</div></div>
       </div>`;
@@ -144,7 +142,7 @@ export function renderOnboarding(app) {
 }
 
 function summaryText(d) {
-  return `${GOALS[d.goal] ?? ''}, ${d.days} días de ${d.minutes} minutos, ${EQUIP_BASES[d.equipBase]?.name.toLowerCase() ?? ''}${d.injuries.length ? `, cuidando ${d.injuries.map((z) => INJURY_ZONES[z].toLowerCase()).join(' y ')}` : ''}. Las primeras sesiones sirven para calibrar cargas: no hay que demostrar nada.`;
+  return `${GOALS[d.goal] ?? ''}, ${d.days} días de ${d.minutes} minutos, ${EQUIP_BASES[d.equipBase]?.name.toLowerCase() ?? ''}${d.injuries.length ? `, cuidando ${d.injuries.map(zoneNameLower).join(', ')}` : ''}. Las primeras sesiones sirven para calibrar cargas: no hay que demostrar nada.`;
 }
 
 export function onboardingActions(app) {

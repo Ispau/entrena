@@ -2,7 +2,8 @@
 
 import { esc, act, pressed, toast, askConfirm } from './dom.js';
 import { LEVELS, GOALS, MINUTES, EQUIP_BASES, EQUIP_EXTRAS, validateImport, migrate } from '../core/schema.js';
-import { EQUIPMENT_TAGS, INJURY_ZONES } from '../core/exercises.js';
+import { EQUIPMENT_TAGS } from '../core/exercises.js';
+import { zoneChips } from './zonepick.js';
 import { generatePlan } from '../core/planner.js';
 import { exportBackup } from '../data/store.js';
 
@@ -36,7 +37,7 @@ export function renderProfile(app) {
       <div class="chips" style="margin-top:6px">${EQUIP_EXTRAS.filter((t) => !baseTags.has(t)).map((t) => `<button class="chip" ${pressed(p.equipExtras.includes(t))} ${act('pf-toggle', { k: 'equipExtras', v: t })}>${esc(EQUIPMENT_TAGS[t])}</button>`).join('')}</div>
     </div>
     <h2>Zonas sensibles</h2>
-    <div class="card"><div class="chips">${Object.entries(INJURY_ZONES).map(([k, v]) => `<button class="chip" ${pressed(p.injuries.includes(k))} ${act('pf-toggle', { k: 'injuries', v: k })}>${esc(v)}</button>`).join('')}</div>
+    <div class="card">${zoneChips(p.injuries, 'pf-toggle', { k: 'injuries' })}
       <p class="small muted" style="margin:10px 0 0">Los ejercicios que suelen cargar estas zonas se filtran del plan.</p></div>
     ${dirty ? `<div class="card" style="border-color:var(--acc)"><p style="margin:0 0 10px">Has cambiado tu perfil. Para aplicarlo, regenero tu plan; tu historial y tus récords se conservan.</p>
       <div class="grid2"><button class="btn ghost" ${act('pf-cancel')}>Deshacer</button><button class="btn primary" ${act('pf-save')}>Guardar y adaptar</button></div></div>` : ''}

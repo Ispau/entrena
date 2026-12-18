@@ -455,3 +455,10 @@ body.focus-mode .focus-hero { height: min(22vh, 190px); }
 .input { width: 100%; min-height: 54px; border-radius: 14px; border: 0; background: var(--s2); color: var(--tx); padding: 0 16px; font: 500 18px var(--body); box-shadow: inset 0 0 0 1px var(--line); }
 .input::placeholder { color: var(--tx3); }
 .input:focus { outline: none; box-shadow: inset 0 0 0 2px var(--blue); }
+
+.zone-group + .zone-group { margin-top: 12px; }
+.zone-title { font-size: 13px; color: var(--tx3); font-weight: 600; margin-bottom: 6px; }
+
+.choice.danger-choice { box-shadow: inset 0 0 0 1px rgba(232,71,62,.45); }
+.choice.danger-choice strong { color: #FF8C84; }
+.msg.alarm { border-left-color: var(--bad); }

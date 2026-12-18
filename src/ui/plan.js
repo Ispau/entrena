@@ -3,6 +3,7 @@
 import { esc, act, pressed, ICON, openSheet, closeSheet, toast, askConfirm } from './dom.js';
 import { EX_BY_ID, PATTERNS, EXERCISES } from '../core/exercises.js';
 import { isAvailable } from '../core/engine.js';
+import { contraZones } from '../core/zones.js';
 import { estimateMinutes, generatePlan, makeSlot, candidatesFor, adaptations, excludedByProfile } from '../core/planner.js';
 import { targetLabel } from '../core/coach.js';
 import { guideSheet } from './sheets.js';
@@ -46,7 +47,7 @@ export function renderPlan(app) {
     <div class="card" style="margin-top:10px">${EXERCISES.filter((e) => e.pattern === lib).map((e) => {
       const ok = isAvailable(e, tags, profile.injuries);
       return `<button class="list-item" ${act('guide', { id: e.id })}><div class="grow"><strong>${esc(e.name)}</strong>
-        <span>${ok ? 'Disponible para ti' : e.contra.some((z) => profile.injuries.includes(z)) ? 'Evitado por tus zonas sensibles' : 'Requiere otro material'}</span></div><span class="chev">›</span></button>`;
+        <span>${ok ? 'Disponible para ti' : contraZones(e.id).some((z) => profile.injuries.includes(z)) ? 'Evitado por tus zonas sensibles' : 'Requiere otro material'}</span></div><span class="chev">›</span></button>`;
     }).join('')}</div>`;
 }
 

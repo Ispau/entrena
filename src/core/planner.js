@@ -5,6 +5,7 @@
 import { EXERCISES, EX_BY_ID } from './exercises.js';
 import { equipmentTags, uid } from './schema.js';
 import { isAvailable, isTimed } from './engine.js';
+import { contraZones, zoneNameLower } from './zones.js';
 
 // [patrón, rol, variante]
 const T = {
@@ -226,8 +227,8 @@ export function adaptations(profile) {
   const inj = profile.injuries ?? [];
   const age = profile.age ?? 30;
   if (inj.length) {
-    const n = EXERCISES.filter((e) => e.contra.some((z) => inj.includes(z))).length;
-    out.push(`Por tus zonas sensibles (${inj.join(', ')}) he retirado ${n} ejercicios que suelen cargarlas y uso variantes amables.`);
+    const n = EXERCISES.filter((e) => contraZones(e.id).some((z) => inj.includes(z))).length;
+    out.push(`Por tus zonas sensibles (${inj.map(zoneNameLower).join(', ')}) he retirado ${n} ejercicios que suelen cargarlas y uso variantes amables.`);
   }
   const unavailable = EXERCISES.filter((e) => !e.eq.some((g) => g.every((t) => tags.has(t)))).length;
   if (unavailable) out.push(`Con tu material quedan fuera ${unavailable} ejercicios: nunca te pediré algo que no puedas hacer.`);

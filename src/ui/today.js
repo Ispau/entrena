@@ -11,9 +11,12 @@ import { estimateMinutes, adaptations, scheme, dayProposals } from '../core/plan
 import { buildSession, nextSetDefaults, nextCursor, restAfterSet, finishSession, blockComplete } from '../core/session.js';
 import {
   targetLabel, exerciseNote, setNote, readinessMessage, brakeMessage, bigJumpMessage, failureMessage,
-  painMessage, recordMessage, closingMessages, greeting, fmtKg,
+  painMessage, recordMessage, closingMessages, greeting, fmtKg, careMessage,
 } from '../core/coach.js';
 import { guideSheet } from './sheets.js';
+import { zoneChips } from './zonepick.js';
+import { ZONES, RED_FLAGS, ZONE_TIPS, ZONE_MOBILITY, sensitiveZones, loadZones, zoneName, zoneNameLower } from '../core/zones.js';
+import { generatePlan } from '../core/planner.js';
 import { openFormCheck, formKindForExercise } from './camera.js';
 import { openSetMode } from './setmode.js';
 import { openCelebration } from './celebrate.js';
@@ -286,12 +289,16 @@ function readinessSheet(app) {
     <div class="ends"><span>${lo}</span><span>${hi}</span></div></div>`;
   const ok = r.sleep && r.energy && r.doms;
   const suggest = deloadSuggestion(st.sessions, st.plan, st.profile.bodyweight);
+  const zonesQ = `<div class="field-label" style="margin-top:16px">¿Te molesta algo hoy?</div>
+    <div class="chips"><button class="chip" ${pressed(!r.painOpen && !r.zones.length)} ${act('ready-nopain')}>Nada</button><button class="chip" ${pressed(r.painOpen || r.zones.length > 0)} ${act('ready-pain')}>Sí, algo${r.zones.length ? ` (${r.zones.length})` : ''}</button></div>
+    ${r.painOpen ? `<div style="margin-top:12px">${zoneChips(r.zones, 'ready-zone')}<p class="small muted" style="margin:10px 0 0">Cambio por hoy los ejercicios que cargan esas zonas.</p></div>` : ''}`;
   const deloadBtn = st.sessions.length >= 4 ? `<button class="choice" ${pressed(r.deload)} ${act('ready-deload')}><strong>Semana de descarga</strong><span>${suggest ? 'Recomendada ahora. ' : ''}Mitad de series, −10 % de carga.</span></button>` : '';
   if (isSimple(app)) {
     const opts = [['cansado', 'Cansado', 'dormí mal o voy sin pilas', [2, 2, 3]], ['normal', 'Normal', 'un día cualquiera', [4, 3, 4]], ['genial', 'Con energía', 'descansado y con ganas', [5, 5, 5]]];
     openSheet(`<h2>¿Cómo llegas hoy${st.profile.name ? `, ${esc(st.profile.name)}` : ''}?</h2>
       <p class="muted small" style="margin-top:-4px">Con esto ajusto la sesión.</p>
       ${opts.map(([k, l, h, v]) => `<button class="choice" ${pressed(r.feel === k)} ${act('ready-feel', { k, v: v.join(',') })}><strong>${l}</strong><span>${h}</span></button>`).join('')}
+      ${zonesQ}
       ${deloadBtn}
       <button class="btn primary big" ${ok ? '' : 'disabled'} ${act('start')}>Empezar</button>`);
     return;
@@ -302,45 +309,68 @@ function readinessSheet(app) {
     ${q('sleep', 'Sueño de anoche', 'Fatal', 'Genial')}
     ${q('energy', 'Energía y estrés', 'Agotado', 'Con energía')}
     ${q('doms', 'Agujetas', 'Muchas', 'Ninguna')}
+    ${zonesQ}
     ${deloadBtn}
     <button class="btn primary big" ${ok ? '' : 'disabled'} ${act('start')}>Empezar</button>`);
 }
 
 function painSheet(app) {
-  const { i, level } = app.ui.pain;
+  const st = app.ui.pain;
+  const { i, level, zone } = st;
   const b = app.state.active.blocks[i];
   const ex = EX_BY_ID[b.exerciseId];
+  if (!zone) {
+    const likely = [...new Set([...sensitiveZones(ex.id), ...loadZones(ex.id)])].filter((z) => ZONES[z]).slice(0, 6);
+    openSheet(`<h2>¿Dónde lo notas?</h2>
+      <p class="muted small" style="margin-top:-4px">En ${esc(ex.name.toLowerCase())}. Estas son las zonas que más carga.</p>
+      <div class="chips">${likely.map((z) => `<button class="chip" ${act('pain-zone', { v: z })}>${esc(zoneName(z))}</button>`).join('')}</div>
+      ${st.more ? `<div style="margin-top:14px">${zoneChips([], 'pain-zone')}</div>` : `<button class="btn ghost wide sm" style="margin-top:12px" ${act('pain-more')}>Otra zona</button>`}
+      <div class="field-label" style="margin-top:18px">Otra cosa</div>
+      ${Object.entries(RED_FLAGS).map(([k, f]) => `<button class="choice danger-choice" ${act('pain-zone', { v: k })}><strong>${esc(f.name)}</strong></button>`).join('')}`);
+    return;
+  }
+  if (RED_FLAGS[zone]) {
+    openSheet(`<h2>${esc(RED_FLAGS[zone].name)}</h2>
+      <div class="msg warn alarm"><b>Esto no es una molestia muscular</b>${esc(RED_FLAGS[zone].text)}</div>
+      <p class="small muted" style="margin-top:12px">Teléfono de emergencias: <b style="color:var(--tx)">112</b>.</p>
+      <button class="btn primary big" style="margin-top:12px" ${act('pain-stop')}>Terminar la sesión</button>
+      <button class="btn ghost wide" style="margin-top:8px" ${act('sheet-close')}>Volver</button>`);
+    return;
+  }
   const grid = `<div class="pain-grid">${Array.from({ length: 11 }, (_, v) => `<button class="z-${painZone(v)}" ${pressed(level === v)} ${act('pain-level', { v })}>${v}</button>`).join('')}</div>
     <div class="legend3"><span>0-2 seguir</span><span>3-4 ajustar</span><span>5+ parar</span></div>`;
   let resp = '';
   if (level !== null) {
     const m = painMessage(level, ex);
-    const zones = likelyZones(ex);
+    const tip = ZONE_TIPS[zone];
     if (m.zone === 'verde') {
-      resp = `${msg({ tone: 'ok', title: m.title, body: m.body })}<button class="btn primary wide" style="margin-top:10px" ${act('pain-warm', { i })}>Añadir serie de aproximación</button>`;
+      resp = `${msg({ tone: 'ok', title: m.title, body: `${m.body}${tip ? ` ${tip}` : ''}` })}<button class="btn primary wide" style="margin-top:12px" ${act('pain-warm', { i })}>Añadir serie de aproximación</button>`;
     } else if (m.zone === 'ambar') {
-      const alts = alternativesFor(ex.id, app.tags(), app.state.profile.injuries, { avoidZones: zones }).slice(0, 4);
-      resp = `${msg({ tone: 'warn', title: m.title, body: m.body })}
-        <div style="margin-top:6px">${alts.map((a) => `<button class="list-item" ${act('swap-to', { i, id: a.id })}><div class="grow"><strong>${esc(a.name)}</strong><span>Cambiar con un toque</span></div><span class="chev">›</span></button>`).join('') || '<p class="small muted">No hay variantes sin carga para esa zona con tu material.</p>'}</div>
+      const alts = alternativesFor(ex.id, app.tags(), app.state.profile.injuries, { avoidZones: [zone] }).slice(0, 3);
+      resp = `${msg({ tone: 'warn', title: m.title, body: `${tip ?? ''} ${m.body}`.trim() })}
+        <div style="margin-top:6px">${alts.map((a) => `<button class="list-item" ${act('swap-to', { i, id: a.id })}><div class="grow"><strong>${esc(a.name)}</strong><span>Carga menos ${esc(zoneNameLower(zone))}</span></div><span class="chev">›</span></button>`).join('') || `<p class="small muted">No hay variantes que descarguen ${esc(zoneNameLower(zone))} con tu material.</p>`}</div>
         <button class="btn ghost wide" style="margin-top:8px" ${act('sheet-close')}>Sigo con tempo controlado</button>`;
     } else {
-      const mob = MOBILITY.filter((x) => x.zones.some((z) => zones.includes(z)));
-      const safe = safeAccessories(app, zones).slice(0, 3);
-      resp = `${msg({ tone: 'warn', title: m.title, body: m.body })}
-        ${mob.length ? `<h3 style="margin-top:14px">Movilidad suave</h3>${mob.map((x) => `<div class="list-item"><div class="grow"><strong>${esc(x.name)}</strong><span>${esc(x.dose)} · ${esc(x.cue)}</span></div></div>`).join('')}` : ''}
-        ${safe.length ? `<h3 style="margin-top:14px">Accesorio seguro</h3>${safe.map((a) => `<button class="list-item" ${act('add-safe', { i, id: a.id })}><div class="grow"><strong>${esc(a.name)}</strong><span>${esc(PATTERNS[a.pattern].name)} · añadir a la sesión</span></div><span class="chev">+</span></button>`).join('')}` : ''}
+      const mob = [...(ZONE_MOBILITY[zone] ?? []), ...MOBILITY.filter((x) => x.zones.includes(zone)).map((x) => `${x.name}: ${x.dose}`)];
+      const safe = safeAccessories(app, [zone]).slice(0, 3);
+      const already = app.state.profile.injuries.includes(zone);
+      resp = `${msg({ tone: 'warn', title: m.title, body: `${m.body}${tip ? ` ${tip}` : ''}` })}
+        ${mob.length ? `<h3 style="margin-top:14px">Movilidad suave</h3>${mob.map((x) => `<div class="list-item"><div class="grow"><span style="color:var(--tx)">${esc(x)}</span></div></div>`).join('')}` : ''}
+        ${safe.length ? `<h3 style="margin-top:14px">Un accesorio que no carga ${esc(zoneNameLower(zone))}</h3>${safe.map((a) => `<button class="list-item" ${act('add-safe', { i, id: a.id })}><div class="grow"><strong>${esc(a.name)}</strong><span>${esc(PATTERNS[a.pattern].name)}: añadir a la sesión</span></div><span class="chev">+</span></button>`).join('')}` : ''}
+        ${already ? '' : `<button class="choice" style="margin-top:12px" ${act('pain-sensitive', { v: zone })}><strong>Añadir ${esc(zoneNameLower(zone))} a mis zonas sensibles</strong><span>Adapto tu plan para las próximas semanas.</span></button>`}
         <button class="btn ghost wide" style="margin-top:8px" ${act('sheet-close')}>Entendido</button>`;
     }
   }
-  openSheet(`<h2>Molestia en ${esc(ex.name.toLowerCase())}</h2>
-    <p class="muted small" style="margin-top:-4px">0 = nada · 10 = dolor máximo. Sé honesto: esto te protege.</p>
-    ${grid}<div style="margin-top:14px">${resp}</div>`);
+  openSheet(`<h2>Molestia en ${esc(zoneNameLower(zone))}</h2>
+    <p class="muted small" style="margin-top:-4px">${esc(ex.name)}. 0 = nada, 10 = dolor máximo. Sé sincero: esto te protege.</p>
+    ${grid}<div style="margin-top:14px">${resp}</div>
+    <button class="btn text" style="margin-top:6px" ${act('pain-rezone')}>Cambiar zona</button>`);
 }
 
 function safeAccessories(app, zones) {
   const used = new Set(app.state.active.blocks.map((b) => b.exerciseId));
   return EXERCISES.filter((e) => e.tier === 3 && !used.has(e.id) && isAvailable(e, app.tags(), app.state.profile.injuries) &&
-    !e.stress.some((z) => zones.includes(z)) && !e.contra.some((z) => zones.includes(z)));
+    !loadZones(e.id).some((z) => zones.includes(z)));
 }
 
 function swapSheet(app, i) {
@@ -402,17 +432,20 @@ export function todayActions(app) {
     if (next >= 0 || workingSets(s.blocks[i]).length) app.timer.start(rest, label);
   }
 
-  return {
+  const A = {
     'plan-ready-ok': () => { app.ui.planReady = false; app.render(); window.scrollTo(0, 0); },
     'pick-day': ({ i }) => { app.ui.pickDay = Number(i); app.ui.proposal = 0; app.render(); },
     'next-proposal': ({ n }) => { app.ui.proposal = ((app.ui.proposal ?? 0) + 1) % Number(n); app.render(); },
     'guide': ({ id }) => { const g = guideSheet(app, id); openSheet(g.html, { onMount: g.onMount }); },
 
     'start-open': ({ i, p }) => {
-      app.ui.ready = { sleep: null, energy: null, doms: null, deload: !!deloadSuggestion(app.state.sessions, app.state.plan, app.state.profile.bodyweight), day: Number(i), proposal: Number(p ?? 0) };
+      app.ui.ready = { zones: [], painOpen: false, sleep: null, energy: null, doms: null, deload: !!deloadSuggestion(app.state.sessions, app.state.plan, app.state.profile.bodyweight), day: Number(i), proposal: Number(p ?? 0) };
       readinessSheet(app);
     },
     'ready-set': ({ k, v }) => { app.ui.ready[k] = Number(v); readinessSheet(app); },
+    'ready-nopain': () => { app.ui.ready.painOpen = false; app.ui.ready.zones = []; readinessSheet(app); },
+    'ready-pain': () => { app.ui.ready.painOpen = true; readinessSheet(app); },
+    'ready-zone': ({ v }) => { const z = app.ui.ready.zones; const k = z.indexOf(v); if (k >= 0) z.splice(k, 1); else z.push(v); readinessSheet(app); },
     'ready-feel': ({ k, v }) => {
       const [sleep, energy, doms] = v.split(',').map(Number);
       Object.assign(app.ui.ready, { feel: k, sleep, energy, doms });
@@ -423,10 +456,12 @@ export function todayActions(app) {
       const r = app.ui.ready;
       const readiness = readinessScore(r);
       const override = r.proposal ? dayProposals(app.state.plan, r.day, app.state.profile)[r.proposal].day : null;
-      const s = buildSession(app.state, r.day, readiness, { deload: r.deload, day: override });
+      const s = buildSession(app.state, r.day, readiness, { deload: r.deload, day: override, painZones: r.zones });
       app.state.active = s;
       app.ui.open = 0; app.ui.draft = {}; app.ui.extra = {}; app.ui.pickDay = null; app.ui.proposal = 0;
-      app.ui.banner = [readinessMessage(readiness, s.adjustments), brakeMessage(s.brake)].filter(Boolean);
+      app.ui.banner = [careMessage(s, (id) => EX_BY_ID[id].name, zoneNameLower), readinessMessage(readiness, s.adjustments), brakeMessage(s.brake)].filter(Boolean);
+      for (const z of r.zones) app.state.painLog[`zona:${z}`] = { level: 3, date: Date.now(), zone: z, zoneName: zoneNameLower(z) };
+      if (r.zones.length) await app.save('painLog');
       closeSheet();
       await saveActive();
       app.render(); window.scrollTo(0, 0);
@@ -522,14 +557,35 @@ export function todayActions(app) {
       await saveActive(); app.render();
     },
 
-    'pain-open': ({ i }) => { app.ui.pain = { i: Number(i), level: null }; painSheet(app); },
+    'pain-open': ({ i }) => { app.ui.pain = { i: Number(i), level: null, zone: null, more: false }; painSheet(app); },
+    'pain-more': () => { app.ui.pain.more = true; painSheet(app); },
+    'pain-zone': ({ v }) => { app.ui.pain.zone = v; app.ui.pain.level = null; painSheet(app); },
+    'pain-rezone': () => { app.ui.pain.zone = null; app.ui.pain.level = null; painSheet(app); },
+    'pain-stop': async () => {
+      closeSheet();
+      const s = S();
+      if (!s.blocks.some((b) => workingSets(b).length)) return discard();
+      // Se cierra lo hecho hasta ahora, sin preguntar por las series pendientes.
+      for (const b of s.blocks) if (b.status === 'pending') b.status = workingSets(b).length ? 'done' : 'skipped';
+      s.stoppedFor = app.ui.pain?.zone;
+      await A.finish();
+    },
+    'pain-sensitive': async ({ v }) => {
+      const p = app.state.profile;
+      if (!p.injuries.includes(v)) p.injuries.push(v);
+      app.state.plan = { ...generatePlan(p), nextDay: app.state.plan.nextDay };
+      await app.save('profile', 'plan');
+      toast(`${zoneName(v)} añadida a tus zonas sensibles. Plan adaptado desde la próxima sesión.`, 'ok', 3500);
+      painSheet(app);
+    },
     'pain-level': async ({ v }) => {
       v = Number(v);
       const { i } = app.ui.pain;
       const b = block(i);
       app.ui.pain.level = v;
       b.pain = Math.max(b.pain ?? 0, v);
-      app.state.painLog[b.exerciseId] = { level: v, date: Date.now() };
+      b.painZone = app.ui.pain.zone;
+      app.state.painLog[b.exerciseId] = { level: v, date: Date.now(), zone: app.ui.pain.zone, zoneName: zoneNameLower(app.ui.pain.zone) };
       if (painZone(v) === 'rojo') {
         b.status = 'blocked';
         const next = nextCursor(S(), i);
@@ -613,6 +669,7 @@ export function todayActions(app) {
     'summary-ok': () => { closeSheet(); app.ui.summary = null; app.render(); },
     'discard': async () => { if (await askConfirm('¿Descartar esta sesión? No se guardará nada de lo registrado.')) await discard(); },
   };
+  return A;
 
   async function discard() {
     app.timer.stop();
